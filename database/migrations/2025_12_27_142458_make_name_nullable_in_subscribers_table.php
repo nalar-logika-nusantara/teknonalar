@@ -12,7 +12,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('subscribers', function (Blueprint $table) {
-            $table->string('name')->nullable()->change();
+            if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+                $table->string('name')->nullable()->change();
+            }
         });
     }
 
@@ -22,7 +24,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('subscribers', function (Blueprint $table) {
-            $table->string('name')->nullable(false)->change();
+            if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+                $table->string('name')->nullable(false)->change();
+            }
         });
     }
 };

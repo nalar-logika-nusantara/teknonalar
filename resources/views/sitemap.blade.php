@@ -1,29 +1,17 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    <url>
-        <loc>{{ url('/') }}</loc>
-        <lastmod>{{ date('Y-m-d') }}</lastmod>
-        <changefreq>daily</changefreq>
-        <priority>1.0</priority>
-    </url>
-    <url>
-        <loc>{{ url('/about') }}</loc>
-        <lastmod>{{ date('Y-m-d') }}</lastmod>
-        <changefreq>monthly</changefreq>
-        <priority>0.8</priority>
-    </url>
-    <url>
-        <loc>{{ url('/news') }}</loc>
-        <lastmod>{{ date('Y-m-d') }}</lastmod>
-        <changefreq>daily</changefreq>
-        <priority>0.8</priority>
-    </url>
+<?php echo '<?xml version="1.0" encoding="UTF-8"?>'.PHP_EOL; ?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+    @foreach ($pages as $page)
+    <url><loc>{{ $page }}</loc></url>
+    @endforeach
     @foreach ($articles as $article)
     <url>
-        <loc>{{ url('/articles/' . $article->id) }}</loc>
-        <lastmod>{{ $article->updated_at->tz('UTC')->toAtomString() }}</lastmod>
-        <changefreq>weekly</changefreq>
-        <priority>0.8</priority>
+        <loc>{{ \App\Services\PageSeo::url('/articles/'.$article->id) }}</loc>
+        @if($article->updated_at)
+        <lastmod>{{ $article->updated_at->toAtomString() }}</lastmod>
+        @endif
+        @if($article->image_url)
+        <image:image><image:loc>{{ \App\Services\PageSeo::image($article->image_url) }}</image:loc></image:image>
+        @endif
     </url>
     @endforeach
 </urlset>

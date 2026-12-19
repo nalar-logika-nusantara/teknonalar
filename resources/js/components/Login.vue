@@ -1,298 +1,180 @@
 <template>
-  <div class="max-w-md mx-auto card-theme p-8 rounded-2xl shadow-xl border border-theme animate-fade-in">
-    <!-- Header -->
-    <div class="text-center mb-6">
-      <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg">
-        <svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-        </svg>
-      </div>
-      <h1 class="text-3xl font-bold mb-2 text-primary">Selamat Datang</h1>
-      <p class="text-sm text-secondary">Masuk untuk mengelola artikel Anda</p>
+  <section class="account-pane">
+    <div class="account-art">
+      <CoverImage :src="picture" eager/>
+      <div><span>TeknoNalar</span><h2>{{ admin ? 'Ruang redaksi' : 'Teknologi dalam perspektif.' }}</h2></div>
     </div>
-
-    <!-- Login Form -->
-    <form v-if="!needsOtp" @submit.prevent="submit" class="space-y-4">
-      <div>
-        <label class="block mb-2 text-sm font-semibold text-secondary flex items-center gap-2">
-          <svg class="w-4 h-4 text-cyan-600" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
-          </svg>
-          Email
+    <div class="account-body">
+      <header class="page-intro">
+        <h1>{{ heading }}</h1>
+        <p>{{ explanation }}</p>
+      </header>
+      <p v-if="admin && route.query.denied" role="alert" class="danger mb-4">Portal hanya tersedia untuk Editor, Admin, dan Owner.</p>
+      <p v-if="admin && route.query.unavailable" role="alert" class="danger mb-4">Akses belum dapat diperiksa. <RouterLink class="text-link" to="/admin">Coba lagi</RouterLink></p>
+      <form @submit.prevent="submit" class="account-form">
+        <label v-if="step === 'register'">Nama lengkap
+          <input class="field" v-model.trim="name" placeholder="Nama Anda" autocomplete="name" required maxlength="255">
         </label>
-        <input 
-          v-model="email" 
-          @input="validateField('email')" @blur="validateField('email')"
-          type="email" 
-          placeholder="nama@email.com"
-          :class="{'border-red-500': validationErrors.email}"
-          class="input-theme w-full px-4 py-3 rounded-xl border-2 outline-none transition-all focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 dark:focus:ring-cyan-800" 
-          required 
-        />
-        <p v-if="validationErrors.email" class="text-red-500 text-xs mt-1">{{ validationErrors.email }}</p>
-      </div>
-      
-      <div>
-        <label class="block mb-2 text-sm font-semibold text-secondary flex items-center gap-2">
-          <svg class="w-4 h-4 text-cyan-600" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
-          </svg>
-          Password
+        <label v-if="step !== 'verify' && step !== 'reset'">Email
+          <input class="field" v-model.trim="email" type="email" autocomplete="email" placeholder="nama@email.com" required maxlength="255">
         </label>
-        <input 
-          v-model="password" 
-          @input="validateField('password')" @blur="validateField('password')"
-          type="password" 
-          placeholder="••••••••"
-          :class="{'border-red-500': validationErrors.password}"
-          class="input-theme w-full px-4 py-3 rounded-xl border-2 outline-none transition-all focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200 dark:focus:ring-cyan-800" 
-          required 
-        />
-        <p v-if="validationErrors.password" class="text-red-500 text-xs mt-1">{{ validationErrors.password }}</p>
-      </div>
-
-      <!-- Error Message -->
-      <div v-if="error" class="p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 flex items-start gap-3 animate-fade-in">
-        <svg class="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-        </svg>
-        <div>
-          <p class="font-semibold text-red-800 dark:text-red-200">Login Gagal</p>
-          <p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+        <label v-if="step === 'verify' || step === 'reset'">Kode verifikasi
+          <input class="field text-center tracking-widest" inputmode="numeric" autocomplete="one-time-code" v-model.trim="code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+        </label>
+        <div v-if="['login','register','reset','admin'].includes(step)">
+          <label for="password">{{ step === 'reset' ? 'Kata sandi baru' : 'Kata sandi' }}</label>
+          <div class="password-wrap">
+            <input id="password" class="field" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="creating ? 'new-password' : 'current-password'" required placeholder="Masukkan kata sandi">
+            <button type="button" class="icon-button" @click="visible = !visible" :aria-label="visible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" :aria-pressed="visible"><Icon name="eye" :size="18"/></button>
+          </div>
+          <p v-if="creating" class="text-muted text-sm mt-1">Minimal 8 karakter, dengan huruf besar, huruf kecil, angka, dan simbol.</p>
         </div>
-      </div>
-
-      <!-- Submit Button -->
-      <button 
-        :disabled="loading || hasValidationErrors" 
-        class="w-full btn-gradient text-white px-6 py-4 rounded-xl font-bold text-lg shadow-xl hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
-      >
-        <svg v-if="!loading" class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-        </svg>
-        <svg v-else class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-        <span v-if="!loading">Masuk</span>
-        <span v-else>Mengautentikasi...</span>
-      </button>
-
-      <!-- Divider -->
-      <div class="relative my-4">
-        <div class="absolute inset-0 flex items-center">
-          <div class="w-full border-t border-gray-300 dark:border-gray-600"></div>
-        </div>
-        <div class="relative flex justify-center text-sm">
-          <span class="px-2 bg-white dark:bg-gray-800 text-gray-500">Atau masuk dengan</span>
-        </div>
-      </div>
-
-      <!-- Google Button -->
-      <button 
-        type="button" 
-        @click="loginWithGoogle"
-        class="w-full flex items-center justify-center gap-3 px-4 py-3 border border-gray-300 rounded-xl shadow-sm bg-white hover:bg-gray-50 dark:bg-gray-700 dark:border-gray-600 dark:hover:bg-gray-600 transition-all text-gray-700 dark:text-gray-200 font-medium"
-      >
-        <svg class="w-5 h-5" viewBox="0 0 24 24">
-          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-        </svg>
-        Google
-      </button>
-
-      <!-- Register Link -->
-      <div class="text-center pt-2">
-        <span class="text-sm text-secondary">Belum punya akun? </span>
-        <router-link to="/register" class="text-sm font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors">
-          Daftar Sekarang
-        </router-link>
-      </div>
-    </form>
-
-    <!-- OTP Form (Shown if email not verified) -->
-    <form v-else @submit.prevent="submitOtp">
-      <div class="mb-4 text-center">
-        <h2 class="text-xl font-bold mb-2 text-primary">Verifikasi Email</h2>
-        <p class="text-sm text-secondary">
-          Akun Anda belum aktif. Masukkan kode OTP yang dikirim ke <strong>{{ email }}</strong>
-        </p>
-      </div>
-      <div class="mb-3">
-        <label class="block mb-1 text-center">Kode OTP (6 Digit)</label>
-        <input v-model="otp" type="text" maxlength="6" class="w-full text-center text-2xl tracking-widest border rounded px-3 py-2 bg-gray-50 text-black dark:bg-gray-700 dark:text-white" required placeholder="000000" />
-      </div>
-      <div v-if="error" class="text-red-500 mb-2 text-sm text-center">{{ error }}</div>
-      <div v-if="success" class="text-green-500 mb-2 text-sm text-center">{{ success }}</div>
-      
-      <button :disabled="loading" class="w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded disabled:opacity-50 mb-3">
-        {{ loading ? 'Memverifikasi...' : 'Verifikasi & Login' }}
-      </button>
-      
-      <div class="text-center flex justify-between px-4">
-        <button type="button" @click="needsOtp = false" class="text-sm text-gray-500">Kembali</button>
-        <button type="button" @click="resendOtp" :disabled="resendCooldown > 0" class="text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-          {{ resendCooldown > 0 ? `Kirim ulang (${resendCooldown}s)` : 'Kirim Ulang' }}
+        <label v-if="creating">Konfirmasi kata sandi
+          <input class="field" :type="visible ? 'text' : 'password'" autocomplete="new-password" v-model="confirmation" required placeholder="Ulangi kata sandi">
+        </label>
+        <RouterLink v-if="step === 'login' || step === 'admin'" class="text-link justify-self-end text-sm font-semibold" to="/forgot-password">Lupa kata sandi?</RouterLink>
+        <p v-if="error" role="alert" class="danger text-sm">{{ error }}</p>
+        <p v-if="notice" role="status" class="text-link text-sm">{{ notice }}</p>
+        <button :disabled="busy" class="primary">{{ busy ? 'Memproses…' : action }}</button>
+        <button v-if="step === 'verify'" type="button" class="text-link text-sm" :disabled="busy || remaining > 0" @click="resend">
+          Kirim ulang kode {{ remaining > 0 ? '(' + remaining + ' dtk)' : '' }}
         </button>
-      </div>
-    </form>
-
-    <div class="mt-6">
-      <router-link
-        to="/admin-login"
-        class="w-full inline-flex items-center justify-center px-4 py-3 rounded-xl border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors"
-      >
-        Admin Login
-      </router-link>
+        <button v-if="['login','register','admin'].includes(step)" type="button" class="secondary" :disabled="busy" @click="google">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285f4" d="M22.6 12.2q0-1.1-.2-2H12v4.1h6a5.4 5.4 0 0 1-2.2 3.3v2.8h3.6c2.1-2 3.2-4.7 3.2-8.2Z"/>
+            <path fill="#34a853" d="M12 23q4.5 0 7.4-2.6l-3.6-2.8a6.6 6.6 0 0 1-10-3.5H2.1v2.8A11 11 0 0 0 12 23Z"/>
+            <path fill="#fbbc05" d="M5.8 14.1a7 7 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8Z"/>
+            <path fill="#ea4335" d="M12 5.4c1.6 0 3.1.5 4.3 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8A6.6 6.6 0 0 1 12 5.4Z"/>
+          </svg>Lanjutkan dengan Google
+        </button>
+      </form>
+      <p class="mt-6 text-muted text-sm text-center">
+        <template v-if="step === 'login'">Belum punya akun? <RouterLink class="text-link font-semibold" :to="{path:'/register',query:route.query}">Daftar</RouterLink></template>
+        <button v-else-if="step === 'verify' && mode === 'login'" class="text-link font-semibold" @click="step = 'login'; error = notice = ''">Kembali ke halaman masuk</button>
+        <RouterLink v-else class="text-link font-semibold" :to="{path:'/login',query:route.query}">Kembali ke halaman masuk</RouterLink>
+      </p>
     </div>
-  </div>
+  </section>
 </template>
-
 <script setup>
+import { computed, onBeforeUnmount, ref } from 'vue'
 import axios from 'axios'
-import { ref, reactive, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { authState } from '../authState'
-
-const router = useRouter()
-const email = ref('')
-const password = ref('')
-const error = ref('')
-const loading = ref(false)
-const needsOtp = ref(false)
-const otp = ref('')
-const success = ref('')
-const resendCooldown = ref(0)
-
-const validationErrors = reactive({
-  email: '',
-  password: ''
-})
-
-const validateField = (field) => {
-  if (field === 'email') {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!email.value) validationErrors.email = 'Email wajib diisi'
-    else if (!emailRegex.test(email.value)) validationErrors.email = 'Format email tidak valid'
-    else validationErrors.email = ''
-  }
-  if (field === 'password') {
-    if (!password.value) validationErrors.password = 'Password wajib diisi'
-    else validationErrors.password = ''
-  }
+import CoverImage from './CoverImage.vue'
+import Icon from './Icon.vue'
+const props = defineProps({ mode: { type: String, default: 'login' } })
+const route = useRoute(), router = useRouter()
+const step = ref(props.mode)
+const admin = props.mode === 'admin'
+const picture = admin ? '/editorial/server.webp' : props.mode === 'register' ? '/editorial/kode.webp' : '/editorial/fiber.webp'
+const creating = computed(() => ['register','reset'].includes(step.value))
+const name = ref(''), email = ref(''), password = ref(''), confirmation = ref(''), code = ref('')
+const busy = ref(false), visible = ref(false), error = ref(''), notice = ref(''), remaining = ref(0)
+const heading = computed(() => ({login:'Selamat datang kembali', admin:'Masuk admin', register:'Buat akun', forgot:'Lupa kata sandi?', reset:'Atur kata sandi baru', verify:'Verifikasi email'})[step.value])
+const action = computed(() => ({login:'Masuk',admin:'Masuk ke redaksi',register:'Daftar',forgot:'Kirim kode',reset:'Simpan kata sandi',verify:'Verifikasi'})[step.value])
+const explanation = computed(() => ({
+  login:'Masuk untuk menulis artikel dan ikut berdiskusi.', admin:'Gunakan akun pengelola TeknoNalar.',
+  register:'Bergabung untuk menulis dan berdiskusi di TeknoNalar.',forgot:'Masukkan email akun Anda untuk menerima kode pemulihan.',
+  reset:'Masukkan kode enam digit untuk ' + email.value + '.', verify:'Masukkan kode enam digit dari email ' + email.value + '.'
+})[step.value])
+let timer
+function cooldown() {
+  clearInterval(timer)
+  remaining.value = 60
+  timer = setInterval(() => { if (--remaining.value <= 0) clearInterval(timer) }, 1000)
 }
-
-const hasValidationErrors = computed(() => {
-  return Object.values(validationErrors).some(err => err !== '') || !email.value || !password.value
-})
-
-const submit = async () => {
-  validateField('email');
-  validateField('password');
-  
-  if (hasValidationErrors.value) return;
-
-  error.value = ''
-  loading.value = true
+onBeforeUnmount(() => clearInterval(timer))
+const redirect = computed(() => /^\/(?![\\/])/.test(String(route.query.redirect || '')) ? String(route.query.redirect) : '/')
+async function google() {
+  if (busy.value) return
+  error.value = notice.value = ''
+  busy.value = true
   try {
-    const response = await axios.post('/auth/login', { email: email.value, password: password.value })
-    
-    const { access_token, user, is_super_admin } = response.data;
-    const isAdmin = user.is_admin || is_super_admin;
-    
-    if (typeof authState !== 'undefined' && authState.login) {
-        authState.login(access_token, user, isAdmin, is_super_admin);
-    } else {
-        // Fallback
-        localStorage.setItem('token', access_token);
-        localStorage.setItem('user', JSON.stringify(user));
-        localStorage.setItem('is_admin', isAdmin ? 'true' : 'false');
-        localStorage.setItem('is_super_admin', is_super_admin ? 'true' : 'false');
-        axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-    }
-
-    router.push('/');
+    const { data } = await axios.get('/auth/google')
+    sessionStorage.setItem('tn-return', admin && redirect.value === '/' ? '/admin' : redirect.value)
+    window.location.assign(data.url)
   } catch (e) {
-    if (e.response?.status === 403 && e.response?.data?.needs_verification) {
-      needsOtp.value = true
-      startCooldown()
-    } else {
-      error.value = e.response?.data?.message ?? 'Gagal login'
-    }
-  } finally {
-    loading.value = false
+    error.value = e.response?.data?.message || 'Login Google gagal dimulai. Silakan coba lagi atau masuk dengan email.'
   }
+  finally { busy.value = false }
 }
-
-const loginWithGoogle = async () => {
-  try {
-    const response = await axios.get('/auth/google')
-    window.location.href = response.data.url
-  } catch (e) {
-    error.value = 'Gagal inisialisasi Google Login'
-  }
-}
-
-const submitOtp = async () => {
-  error.value = ''
-  success.value = ''
-  loading.value = true
-  try {
-    const response = await axios.post('/auth/verify-otp', {
-      email: email.value,
-      code: otp.value
-    })
-    
-    const { access_token, user, is_super_admin } = response.data;
-    const isAdmin = user.is_admin || is_super_admin;
-    
-    if (typeof authState !== 'undefined' && authState.login) {
-        authState.login(access_token, user, isAdmin, is_super_admin);
-    } else {
-        localStorage.setItem('token', access_token);
-        localStorage.setItem('user', JSON.stringify(user));
-        localStorage.setItem('is_admin', isAdmin ? 'true' : 'false');
-        localStorage.setItem('is_super_admin', is_super_admin ? 'true' : 'false');
-        axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-    }
-    
-    success.value = 'Verifikasi berhasil! Mengalihkan...'
-    setTimeout(() => {
-        router.push('/') 
-    }, 1500)
-    
-  } catch (e) {
-    error.value = e.response?.data?.message ?? 'Kode OTP salah.'
-  } finally {
-    loading.value = false
-  }
-}
-
-const resendOtp = async () => {
-  if (resendCooldown.value > 0) return
-  
-  loading.value = true
-  error.value = ''
-  success.value = ''
-  
+async function resend() {
+  busy.value = true
+  error.value = notice.value = ''
   try {
     await axios.post('/auth/resend-otp', { email: email.value })
-    success.value = 'Kode OTP baru telah dikirim.'
-    startCooldown()
-  } catch (e) {
-    error.value = e.response?.data?.message ?? 'Gagal mengirim ulang OTP.'
-  } finally {
-    loading.value = false
-  }
+    cooldown()
+    notice.value = 'Kode baru telah dikirim.'
+  } catch (e) { error.value = e.response?.data?.message || 'Kode gagal dikirim.' }
+  finally { busy.value = false }
 }
-
-const startCooldown = () => {
-  resendCooldown.value = 60
-  const timer = setInterval(() => {
-    resendCooldown.value--
-    if (resendCooldown.value <= 0) clearInterval(timer)
-  }, 1000)
+async function submit() {
+  if (busy.value) return
+  error.value = notice.value = ''
+  if (creating.value) {
+    if (password.value !== confirmation.value) { error.value = 'Konfirmasi kata sandi tidak cocok.'; return }
+    if (password.value.length < 8 || !/[A-Z]/.test(password.value) || !/[a-z]/.test(password.value) || !/[0-9]/.test(password.value) || !/[^a-zA-Z0-9\s]/.test(password.value)) {
+      error.value = 'Kata sandi belum memenuhi persyaratan.'; return
+    }
+  }
+  busy.value = true
+  const credentials = { email: email.value, password: password.value }
+  try {
+    if (step.value === 'register') {
+      await axios.post('/auth/register', { ...credentials, name: name.value, password_confirmation: confirmation.value })
+      step.value = 'verify'
+      password.value = confirmation.value = ''
+      cooldown()
+    } else if (step.value === 'forgot') {
+      const { data } = await axios.post('/auth/forgot-password', { email: email.value })
+      step.value = 'reset'
+      notice.value = data.message
+    } else if (step.value === 'reset') {
+      await axios.post('/auth/reset-password', { ...credentials, code: code.value, password_confirmation: confirmation.value })
+      password.value = confirmation.value = code.value = ''
+      step.value = 'login'
+      notice.value = 'Kata sandi sudah diubah. Silakan masuk.'
+    } else {
+      const { data } = step.value === 'verify'
+        ? await axios.post('/auth/verify-otp', { email: email.value, code: code.value })
+        : await axios.post('/auth/login', credentials)
+      if (admin && !data.user.is_admin && data.user.role !== 'editor') { error.value = 'Akun ini tidak memiliki akses admin.'; return }
+      authState.login(data.access_token, data.user, data.user.is_admin, data.is_super_admin)
+      router.replace(admin && redirect.value === '/' ? '/admin' : redirect.value)
+    }
+  } catch (e) {
+    const data = e.response?.data
+    if (data?.needs_verification) {
+      step.value = 'verify'
+      notice.value = 'Email belum terverifikasi. Gunakan kirim ulang jika kode sebelumnya sudah kedaluwarsa.'
+    } else if (e.response?.status === 422 && data?.errors?.email && step.value === 'register') {
+      error.value = 'Periksa alamat email atau masuk jika akun sudah terdaftar.'
+    } else {
+      error.value = e.response?.status < 500 && data?.message || 'Permintaan gagal. Silakan coba lagi.'
+    }
+  } finally { busy.value = false }
 }
 </script>
+<style scoped>
+.account-pane { max-width: 940px; display: grid; grid-template-columns: .9fr 1.1fr; border: 1px solid var(--border-color); border-radius: 20px; overflow: hidden; margin: 3vh auto; box-shadow: var(--shadow); background: var(--bg-card); }
+.account-art { position: relative; background: #060f22; color: white; display: flex; align-items: end; }
+.account-art img,.account-art:after { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.account-art:after { content: ''; background: linear-gradient(transparent 30%,#06122bec); }
+.account-art div { z-index: 1; padding: 40px; }
+.account-art span { font-weight: 650; }
+.account-art h2 { font-size: 2.2rem; margin-top: 12px; }
+.account-body { padding: clamp(26px, 4vw, 52px); }
+.account-body h1 { font-size: 1.9rem; }
+.account-form { display: grid; gap: 16px; }
+.account-form label { font-weight: 600; font-size: .91rem; }
+.account-form input { margin-top: 6px; }
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 48px; }
+.password-wrap button { position: absolute; right: 5px; top: 10px; }
+@media(max-width: 790px) {
+  .account-pane { display: block; max-width: 490px; margin-block: 0; }
+  .account-art { display: none; }
+  .account-body h1 { font-size: 1.6rem; }
+}
+</style>

@@ -41,12 +41,8 @@
     <!-- Comment Form -->
     <div v-if="isAuthenticated" class="mb-8">
       <div class="flex gap-4">
-        <img 
-          :src="currentUser.profile_picture_url || 'https://ui-avatars.com/api/?name=' + currentUser.name" 
-          alt="Profile" 
-          class="w-10 h-10 rounded-full object-cover border border-theme"
-        >
-        <div class="flex-1">
+        <span class="initial" aria-hidden="true">{{ currentUser?.name?.[0]?.toUpperCase() }}</span>
+        <div class="flex-1 min-w-0">
           <textarea
             v-model="newComment"
             @input="validateComment" @blur="validateComment"
@@ -58,7 +54,7 @@
           <div class="flex justify-end mt-2">
             <button 
               @click="submitComment" 
-              :disabled="isSubmitting || !newComment.trim() || !!commentError"
+              :disabled="isSubmitting || !newComment.trim() || newComment.trim().length < 3 || newComment.length > 1000"
               class="btn-gradient px-6 py-2 rounded-lg font-medium shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
               {{ isSubmitting ? 'Mengirim...' : 'Kirim Komentar' }}
@@ -69,7 +65,7 @@
     </div>
     <div v-else class="mb-8 p-6 bg-elevated rounded-lg text-center border border-theme transition-colors duration-300">
       <p class="text-muted">
-        Silakan <router-link to="/login" class="text-link hover:underline font-semibold">Login</router-link> untuk ikut berdiskusi.
+        Silakan <router-link :to="{path:'/login',query:{redirect:$route.fullPath}}" class="text-link hover:underline font-semibold">masuk</router-link> untuk ikut berdiskusi.
       </p>
     </div>
 
@@ -78,6 +74,7 @@
       <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-500"></div>
     </div>
     
+    <div v-else-if="failed" class="empty" role="alert"><p>Komentar belum dapat dimuat.</p><button class="secondary" @click="fetchComments()">Coba lagi</button></div>
     <div v-else-if="comments.length === 0" class="text-center py-8 text-muted">
       Belum ada komentar. Jadilah yang pertama berkomentar!
     </div>
@@ -85,12 +82,8 @@
     <div v-else class="space-y-6">
       <div v-for="comment in comments" :key="comment.id" class="animate-fade-in group">
         <div class="flex gap-4">
-          <img 
-            :src="comment.user.profile_picture_url || 'https://ui-avatars.com/api/?name=' + comment.user.name" 
-            :alt="comment.user.name" 
-            class="w-10 h-10 rounded-full object-cover flex-shrink-0 border border-theme"
-          >
-          <div class="flex-1">
+          <span class="initial" aria-hidden="true">{{ comment.user?.name?.[0]?.toUpperCase() }}</span>
+          <div class="flex-1 min-w-0">
             <div class="bg-elevated p-4 rounded-xl border border-theme transition-all duration-300 hover:border-cyan-500/30 hover:shadow-sm">
               <div class="flex justify-between items-start mb-2">
                 <div>
@@ -99,7 +92,7 @@
                 </div>
                 
                 <!-- Actions -->
-                <div v-if="isAuthenticated" class="relative opacity-0 group-hover:opacity-100 transition-opacity">
+                <div v-if="isAuthenticated" class="relative opacity-90 transition-opacity">
                   <button 
                     v-if="canModify(comment)" 
                     @click="confirmDelete(comment)"
@@ -130,11 +123,8 @@
 
             <!-- Reply Form -->
             <div v-if="activeReplyId === comment.id" class="mt-4 ml-4 flex gap-3 animate-fade-in">
-              <img 
-                :src="currentUser.profile_picture_url || 'https://ui-avatars.com/api/?name=' + currentUser.name" 
-                class="w-8 h-8 rounded-full border border-theme"
-              >
-              <div class="flex-1">
+              <span class="initial" aria-hidden="true">{{ currentUser?.name?.[0]?.toUpperCase() }}</span>
+              <div class="flex-1 min-w-0">
                  <textarea
                     v-model="replyContent"
                     @input="validateReply" @blur="validateReply"
@@ -152,7 +142,7 @@
                     </button>
                     <button 
                       @click="submitReply(comment.id)"
-                      :disabled="isSubmitting || !replyContent.trim() || !!replyError"
+                      :disabled="isSubmitting || !replyContent.trim() || replyContent.trim().length < 3 || replyContent.length > 1000"
                       class="px-4 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg shadow-sm disabled:opacity-50 transition-colors text-sm font-medium"
                     >
                       Kirim Balasan
@@ -164,16 +154,13 @@
             <!-- Nested Replies -->
             <div v-if="comment.replies && comment.replies.length > 0" class="mt-4 ml-4 space-y-4 border-l-2 border-theme pl-4 transition-colors duration-300">
               <div v-for="reply in comment.replies" :key="reply.id" class="flex gap-3 group/reply">
-                 <img 
-                    :src="reply.user.profile_picture_url || 'https://ui-avatars.com/api/?name=' + reply.user.name" 
-                    class="w-8 h-8 rounded-full object-cover flex-shrink-0 border border-theme"
-                  >
-                  <div class="flex-1">
+                 <span class="initial" aria-hidden="true">{{ reply.user?.name?.[0]?.toUpperCase() }}</span>
+                  <div class="flex-1 min-w-0">
                     <div class="bg-elevated p-3 rounded-xl border border-theme transition-colors duration-300 hover:border-cyan-500/30">
                       <div class="flex justify-between items-start mb-1">
                          <h4 class="font-semibold text-sm text-primary">{{ reply.user.name }}</h4>
-                         <div v-if="canModify(reply)" class="opacity-0 group-hover/reply:opacity-100 transition-opacity">
-                            <button @click="confirmDelete(reply)" class="text-red-500 hover:text-red-600 text-xs transition-colors">
+                         <div v-if="canModify(reply)" class="opacity-90 transition-opacity">
+                            <button aria-label="Hapus balasan" @click="confirmDelete(reply)" class="text-red-500 hover:text-red-600 text-xs transition-colors">
                               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                             </button>
                          </div>
@@ -196,26 +183,33 @@
           :disabled="pagination.current_page === 1"
           class="px-3 py-1.5 rounded-lg border border-theme bg-card text-primary disabled:opacity-50 hover:bg-elevated transition-colors"
         >
-          Prev
+          Sebelumnya
         </button>
         <span class="px-3 py-1.5 text-muted">
-          Page {{ pagination.current_page }} of {{ pagination.last_page }}
+          {{ pagination.current_page }} / {{ pagination.last_page }}
         </span>
         <button 
           @click="changePage(pagination.current_page + 1)"
           :disabled="pagination.current_page === pagination.last_page"
           class="px-3 py-1.5 rounded-lg border border-theme bg-card text-primary disabled:opacity-50 hover:bg-elevated transition-colors"
         >
-          Next
+          Berikutnya
         </button>
       </div>
     </div>
   </div>
+<DialogPanel v-if="target" title="Hapus komentar?" :busy="isSubmitting" @close="target = null">
+    <p>Komentar dan balasan di bawahnya akan dihapus.</p>
+    <p role="alert" class="danger">{{ deleteError }}</p>
+    <div class="flex gap-3 mt-5"><button class="secondary" :disabled="isSubmitting" @click="target = null">Batal</button><button class="primary" :disabled="isSubmitting" @click="destroy">Hapus</button></div>
+  </DialogPanel>
 </template>
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import axios from 'axios'
+import { authState } from '../authState'
+import DialogPanel from './DialogPanel.vue'
 
 const props = defineProps({
   articleId: {
@@ -236,7 +230,10 @@ const isSubmitting = ref(false)
 const totalComments = ref(0)
 const fontSize = ref('medium')
 
-const currentUser = ref(null)
+const currentUser = computed(() => authState.isAuth ? authState.user : null)
+const target = ref(null)
+const failed = ref(false)
+const deleteError = ref('')
 const isAuthenticated = computed(() => !!currentUser.value)
 
 const contentSizeClass = computed(() => {
@@ -248,39 +245,29 @@ const contentSizeClass = computed(() => {
 })
 
 const validateComment = () => {
-  if (!newComment.value.trim()) commentError.value = 'Komentar tidak boleh kosong'
-  else if (newComment.value.length > 500) commentError.value = 'Komentar maksimal 500 karakter'
+  if (newComment.value.trim().length < 3) commentError.value = 'Tulis minimal 3 karakter.'
+  else if (newComment.value.length > 1000) commentError.value = 'Komentar maksimal 1.000 karakter'
   else commentError.value = ''
 }
 
 const validateReply = () => {
-  if (!replyContent.value.trim()) replyError.value = 'Balasan tidak boleh kosong'
-  else if (replyContent.value.length > 500) replyError.value = 'Balasan maksimal 500 karakter'
+  if (replyContent.value.trim().length < 3) replyError.value = 'Tulis minimal 3 karakter.'
+  else if (replyContent.value.length > 1000) replyError.value = 'Balasan maksimal 1.000 karakter'
   else replyError.value = ''
 }
 
-onMounted(() => {
-  checkAuth()
-  fetchComments()
-})
-
-const checkAuth = () => {
-  const token = localStorage.getItem('token')
-  const user = localStorage.getItem('user')
-  if (token && user) {
-    currentUser.value = JSON.parse(user)
-  }
-}
+onMounted(() => fetchComments())
 
 const fetchComments = async (page = 1) => {
   loading.value = true
+  failed.value = false
   try {
     const response = await axios.get(`/articles/${props.articleId}/comments?page=${page}`)
     comments.value = response.data.data
     pagination.value = response.data
     totalComments.value = response.data.total
   } catch (error) {
-    console.error('Failed to fetch comments', error)
+    failed.value = true
   } finally {
     loading.value = false
   }
@@ -301,15 +288,14 @@ const submitComment = async () => {
       content: newComment.value
     })
     
-    // Add new comment to top
-    comments.value.unshift(response.data)
-    newComment.value = ''
-    totalComments.value++
+    newComment.value = commentError.value = ''
+    if (pagination.value.current_page !== 1 || comments.value.length >= 10) await fetchComments(1)
+    else { comments.value.unshift(response.data); totalComments.value++ }
   } catch (error) {
     if (error.response?.status === 429) {
-      alert('Mohon tunggu sebentar sebelum mengirim komentar lagi.')
+      commentError.value = 'Tunggu 10 detik sebelum berkomentar lagi.'
     } else {
-      alert('Gagal mengirim komentar.')
+      commentError.value = 'Komentar belum terkirim. Periksa kembali isian Anda.'
     }
   } finally {
     isSubmitting.value = false
@@ -320,6 +306,7 @@ const toggleReply = (commentId) => {
   if (activeReplyId.value === commentId) {
     activeReplyId.value = null
   } else {
+    replyError.value = ''
     activeReplyId.value = commentId
     replyContent.value = ''
   }
@@ -345,33 +332,21 @@ const submitReply = async (parentId) => {
     activeReplyId.value = null
     replyContent.value = ''
   } catch (error) {
-     alert('Gagal mengirim balasan.')
+     replyError.value = error.response?.status === 429 ? 'Tunggu 10 detik sebelum membalas lagi.' : 'Balasan gagal dikirim.'
   } finally {
     isSubmitting.value = false
   }
 }
 
-const confirmDelete = async (comment) => {
-  if (confirm('Apakah Anda yakin ingin menghapus komentar ini?')) {
-    try {
-      await axios.delete(`/comments/${comment.id}`)
-      
-      // Remove from list
-      if (comment.parent_id) {
-         // It's a reply
-         const parent = comments.value.find(c => c.id === comment.parent_id)
-         if (parent && parent.replies) {
-           parent.replies = parent.replies.filter(r => r.id !== comment.id)
-         }
-      } else {
-         // It's a main comment
-         comments.value = comments.value.filter(c => c.id !== comment.id)
-         totalComments.value--
-       }
-    } catch (error) {
-      alert('Gagal menghapus komentar.')
-    }
-  }
+const confirmDelete = comment => { target.value = comment; deleteError.value = '' }
+async function destroy() {
+  isSubmitting.value = true
+  try {
+    await axios.delete('/comments/' + target.value.id)
+    target.value = null
+    await fetchComments(comments.value.length === 1 ? Math.max(1,pagination.value.current_page-1) : pagination.value.current_page)
+  } catch { deleteError.value = 'Komentar gagal dihapus.' }
+  finally { isSubmitting.value = false }
 }
 
 const canModify = (comment) => {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="../../vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="../../vendor/autoload.php"
+         cacheResult="false"
+         colors="false">
+    <testsuites>
+        <testsuite name="PKPL Modul 4">
+            <file>ToggleActiveTest.php</file>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <file>../../app/Http/Controllers/AdminController.php</file>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="CACHE_DRIVER" value="array" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+    </php>
+</phpunit>

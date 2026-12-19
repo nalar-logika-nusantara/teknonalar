@@ -7,6 +7,24 @@ export const authState = reactive({
     isSuperAdmin: false,
     user: null,
 
+    get canReview() {
+        return this.isAdmin || this.user?.role === 'editor';
+    },
+
+    async refresh() {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+            const { data } = await axios.get('/auth/me');
+            if (token === localStorage.getItem('token')) {
+                this.login(token, data, data.is_admin, data.is_super_admin);
+            }
+        } catch (error) {
+            if (error.response?.status === 401 && token === localStorage.getItem('token')) this.logout();
+            else throw error;
+        }
+    },
+
     checkAuth() {
         this.isAuth = !!localStorage.getItem('token');
         this.isAdmin = localStorage.getItem('is_admin') === 'true';
@@ -41,7 +59,7 @@ export const authState = reactive({
         localStorage.removeItem('user');
         localStorage.removeItem('is_admin');
         localStorage.removeItem('is_super_admin');
-        localStorage.removeItem('theme'); // Optional, depending on preference
+        localStorage.removeItem('user_id');
         
         this.checkAuth();
     }

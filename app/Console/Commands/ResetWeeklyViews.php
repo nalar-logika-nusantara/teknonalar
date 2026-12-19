@@ -6,7 +6,7 @@ use Illuminate\Console\Command;
 use App\Models\Article;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
+use App\Services\ArticleFeed;
 
 class ResetWeeklyViews extends Command
 {
@@ -53,7 +53,7 @@ class ResetWeeklyViews extends Command
             });
             
             // Clear cache
-            Cache::forget('articles.popular');
+            ArticleFeed::invalidate();
             
             $this->info('Weekly views reset successfully.');
             Log::info('Weekly views reset successfully via scheduled command.');

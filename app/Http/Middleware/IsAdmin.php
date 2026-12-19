@@ -14,11 +14,12 @@ class IsAdmin
      *
      * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $access = 'admin'): Response
     {
-        if (!auth('api')->check() || !auth('api')->user()->is_admin) {
+        $user = $request->user('api');
+        if (!$user?->is_active || !($access === 'review' ? $user->canReview() : $user->is_admin)) {
             ActivityLogService::logUnauthorizedAccess();
-            return response()->json(['message' => 'Unauthorized. Admin access required.'], 403);
+            return response()->json(['message' => 'Anda tidak memiliki akses ke menu ini.'], 403);
         }
 
         return $next($request);

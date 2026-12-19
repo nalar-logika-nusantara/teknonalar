@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\EditionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\UploadController;
@@ -13,21 +14,28 @@ use App\Http\Controllers\CommentController;
 Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
-    Route::post('verify-otp', [AuthController::class, 'verifyOtp']);
+    Route::post('forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:6,1');
+    Route::post('verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:6,1');
     Route::post('resend-otp', [AuthController::class, 'resendOtp']);
-    Route::get('google', [AuthController::class, 'redirectToGoogle']);
-    Route::post('google/callback', [AuthController::class, 'handleGoogleCallback']);
+    Route::middleware('web')->group(function () {
+        Route::get('google', [AuthController::class, 'redirectToGoogle']);
+        Route::post('google/callback', [AuthController::class, 'handleGoogleCallback']);
+    });
     Route::post('logout', [AuthController::class, 'logout'])->middleware('auth:api');
 });
 
-Route::get('articles', [ArticleController::class, 'index'])->middleware('cache.headers:public;max_age=120;etag');
-Route::get('articles/popular', [ArticleController::class, 'popular'])->middleware('cache.headers:public;max_age=300;etag');
-Route::get('articles/{article}', [ArticleController::class, 'show'])->middleware('cache.headers:public;max_age=60;etag');
-Route::get('articles/{article}/comments', [CommentController::class, 'index'])->middleware('cache.headers:public;max_age=60;etag');
-Route::get('videos', [VideoController::class, 'index'])->middleware('cache.headers:public;max_age=300;etag');
+Route::get('edition', [EditionController::class, 'show']);
+Route::get('articles', [ArticleController::class, 'index'])->middleware('cache.headers:no_cache;etag');
+Route::get('articles/popular', [ArticleController::class, 'popular'])->middleware('cache.headers:no_cache;etag');
+Route::get('articles/saved', [ArticleController::class, 'saved']);
+Route::get('articles/{article}', [ArticleController::class, 'show']);
+Route::get('articles/{article}/comments', [CommentController::class, 'index'])->middleware('cache.headers:no_cache;etag');
+Route::get('videos', [VideoController::class, 'index'])->middleware('cache.headers:no_cache;etag');
 Route::post('videos/{id}/view', [VideoController::class, 'incrementViews']);
 
-Route::middleware('auth:api')->group(function () {
+Route::middleware(['auth:api', \App\Http\Middleware\ActiveUser::class])->group(function () {
+    Route::get('auth/me', fn () => response()->json(auth('api')->user())->header('Cache-Control', 'private, no-store'));
     Route::post('subscribe', [SubscriptionController::class, 'subscribe']);
 
     // Article Routes for Authenticated Users
@@ -62,14 +70,19 @@ Route::middleware('auth:api')->group(function () {
         ];
 
         // Admin menu
-        if ($user->is_admin) {
+        if ($user->canReview()) {
+            $menu[] = ['label' => 'Portal admin', 'to' => '/admin', 'icon' => 'grid'];
             $menu[] = [
                 'label' => 'Verifikasi Artikel',
                 'to' => '/admin/pending-articles',
                 'icon' => 'verify'
             ];
+        }
+        if ($user->is_admin) {
+            $menu[] = ['label' => 'Redaksi & iklan', 'to' => '/admin/edition', 'icon' => 'layers'];
+            $menu[] = ['label' => 'Aktivitas', 'to' => '/admin/activity', 'icon' => 'clock'];
             $menu[] = [
-                'label' => 'Kelola User',
+                'label' => 'Kelola pengguna',
                 'to' => '/admin/users',
                 'icon' => 'users'
             ];
@@ -80,13 +93,20 @@ Route::middleware('auth:api')->group(function () {
 });
 
 // Admin Routes
-Route::middleware('admin')->group(function () {
+Route::middleware(['auth:api', 'admin:review'])->group(function () {
+    Route::get('admin/overview', [AdminController::class, 'overview']);
     Route::get('admin/pending-articles', [AdminController::class, 'pendingArticles']);
     Route::post('admin/articles/{article}/approve', [AdminController::class, 'approveArticle']);
     Route::post('admin/articles/{article}/reject', [AdminController::class, 'rejectArticle']);
     Route::get('admin/verification-stats', [AdminController::class, 'getVerificationStats']);
+});
+
+Route::middleware(['auth:api', 'admin'])->group(function () {
+    Route::get('admin/edition', [EditionController::class, 'edit']);
+    Route::put('admin/edition', [EditionController::class, 'update']);
+    Route::put('admin/users/{user}/role', [AdminController::class, 'changeRole'])->middleware('superadmin');
     Route::get('admin/users', [AdminController::class, 'users']);
-    Route::delete('admin/users/{user}', [AdminController::class, 'deleteUser']);
+    Route::delete('admin/users/{user}', [AdminController::class, 'deleteUser'])->middleware('superadmin');
     Route::put('admin/users/{user}/toggle-active', [AdminController::class, 'toggleActive']);
     Route::get('admin/users/{user}/backup', [AdminController::class, 'backupUser']);
     Route::get('admin/audit-logs', [AdminController::class, 'auditLogs']);

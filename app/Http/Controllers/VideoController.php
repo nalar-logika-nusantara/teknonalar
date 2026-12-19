@@ -12,8 +12,8 @@ class VideoController extends Controller
 {
     public function index()
     {
-        $videos = Cache::remember('videos.index', 300, function () {
-            return Video::with('user:id,name')->latest()->get();
+        $videos = Cache::remember('videos.index.data', 300, function () {
+            return Video::with('user:id,name')->latest()->get()->toArray();
         });
         return response()->json($videos);
     }
@@ -47,7 +47,7 @@ class VideoController extends Controller
                 $thumbnailPath = $request->file('thumbnail_file')->store('thumbnails', 'public');
             } else {
                 // Default thumbnail jika tidak ada
-                $thumbnailPath = 'thumbnails/default-video.jpg'; 
+                $thumbnailPath = null;
             }
 
             // 5. Simpan ke Database
@@ -62,6 +62,7 @@ class VideoController extends Controller
 
             // 6. Logging Aktivitas
             ActivityLogService::logVideoUploaded($video);
+            Cache::forget('videos.index.data');
             
             // Log ke Laravel log juga sebagai backup
             Log::info("Video uploaded by admin {$user->id}: {$video->title}");
@@ -101,6 +102,7 @@ class VideoController extends Controller
             
             // 3. Soft Delete (Backup otomatis via SoftDeletes)
             $video->delete();
+            Cache::forget('videos.index.data');
             
             return response()->json(['message' => 'Video deleted successfully (Soft Deleted)']);
             

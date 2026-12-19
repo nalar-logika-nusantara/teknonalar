@@ -2,8 +2,8 @@
   <div class="relative" ref="dropdownRef">
     <!-- Bell Icon Button -->
     <button 
-      @click="toggleDropdown"
-      class="relative p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors focus:outline-none"
+      aria-label="Notifikasi" :aria-expanded="isOpen" @click="toggleDropdown"
+      class="relative p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors focus-visible:ring-2"
     >
       <svg class="w-6 h-6 text-gray-600 dark:text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -28,14 +28,14 @@
     >
       <div 
         v-if="isOpen" 
-        class="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden z-50"
+        class="fixed left-3 right-3 sm:absolute sm:left-auto sm:right-0 mt-2 sm:w-96 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-theme dark:border-gray-700 overflow-hidden z-50"
       >
-        <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+        <div class="p-4 border-b border-theme dark:border-gray-700 flex justify-between items-center">
           <h3 class="font-semibold text-gray-900 dark:text-white">Notifikasi</h3>
           <button 
             v-if="unreadCount > 0"
             @click="markAllRead"
-            class="text-xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-800 dark:hover:text-cyan-300 font-medium"
+            class="text-xs text-link hover:text-cyan-800 dark:hover:text-cyan-300 font-medium"
           >
             Tandai semua dibaca
           </button>
@@ -156,11 +156,11 @@ const handleNotificationClick = async (notification) => {
   await markAsRead(notification);
   isOpen.value = false;
   
-  if (notification.type === 'new_article_submission') {
-    router.push('/admin/pending-articles');
-  } else if (notification.type === 'article_status_update') {
-    router.push('/my-articles');
-  }
+  let data = notification.data
+  if (typeof data === 'string') { try { data = JSON.parse(data) } catch { data = null } }
+  if (notification.type === 'new_article_submission' && data?.status !== 'published') router.push('/admin/pending-articles')
+  else if (data?.article_id) router.push('/articles/' + data.article_id)
+  else router.push('/my-articles')
 };
 
 
@@ -185,8 +185,7 @@ const closeOnClickOutside = (e) => {
 onMounted(() => {
   fetchNotifications();
   document.addEventListener('click', closeOnClickOutside);
-  // Poll every 15 seconds for near real-time updates
-  pollInterval = setInterval(fetchNotifications, 15000);
+  pollInterval = setInterval(() => { if (!document.hidden) fetchNotifications() }, 60000);
 });
 
 onUnmounted(() => {

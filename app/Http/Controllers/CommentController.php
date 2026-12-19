@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Comment;
+use App\Services\ActivityLogService;
 use App\Models\Article;
 use App\Models\Notification;
 use Illuminate\Http\Request;
@@ -10,9 +11,10 @@ use Illuminate\Support\Facades\Auth;
 
 class CommentController extends Controller
 {
-    public function index($articleId)
+    public function index(Article $article)
     {
-        $comments = Comment::where('article_id', $articleId)
+        abort_unless($article->status === 'published', 404);
+        $comments = Comment::where('article_id', $article->id)
             ->whereNull('parent_id')
             ->with(['user:id,name,profile_picture_url', 'replies.user:id,name,profile_picture_url'])
             ->latest()
@@ -21,14 +23,14 @@ class CommentController extends Controller
         return response()->json($comments);
     }
 
-    public function store(Request $request, $articleId)
+    public function store(Request $request, Article $article)
     {
+        abort_unless($article->status === 'published', 404);
         $request->validate([
             'content' => 'required|string|min:3|max:1000',
-            'parent_id' => 'nullable|exists:comments,id'
+            'parent_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('comments', 'id')->where('article_id', $article->id)->whereNull('parent_id')]
         ]);
 
-        $article = Article::findOrFail($articleId);
         $user = Auth::user();
 
         // Spam protection: Check if user commented in last 10 seconds
@@ -47,6 +49,8 @@ class CommentController extends Controller
             'content' => $request->content
         ]);
 
+        ActivityLogService::logGeneric('comment', Comment::class, $comment->id, null, null);
+
         // Create Notification
         // 1. Notify Article Owner if someone comments (unless owner comments on own article)
         if (!$request->parent_id && $article->user_id !== $user->id) {
@@ -55,7 +59,7 @@ class CommentController extends Controller
                 'type' => 'comment',
                 'title' => 'Komentar Baru',
                 'message' => "{$user->name} mengomentari artikel Anda: {$article->title}",
-                'data' => json_encode(['article_id' => $article->id, 'comment_id' => $comment->id])
+                'data' => ['article_id' => $article->id, 'comment_id' => $comment->id]
             ]);
         }
 
@@ -68,7 +72,7 @@ class CommentController extends Controller
                     'type' => 'reply',
                     'title' => 'Balasan Baru',
                     'message' => "{$user->name} membalas komentar Anda di artikel: {$article->title}",
-                    'data' => json_encode(['article_id' => $article->id, 'comment_id' => $comment->id])
+                    'data' => ['article_id' => $article->id, 'comment_id' => $comment->id]
                 ]);
             }
         }
@@ -106,6 +110,7 @@ class CommentController extends Controller
         }
 
         $comment->delete();
+        ActivityLogService::logGeneric('delete', Comment::class, $comment->id, null, null);
 
         return response()->json(['message' => 'Komentar dihapus']);
     }

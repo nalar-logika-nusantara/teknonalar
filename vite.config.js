@@ -5,14 +5,14 @@ import vue from '@vitejs/plugin-vue';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const logoPublicPath = path.resolve(process.cwd(), 'public', 'Image', 'logo.png');
+const logoPublicPath = path.resolve(process.cwd(), 'public', 'tn.svg');
 
 function protectLogoAssetPlugin() {
     return {
         name: 'protect-logo-asset',
         buildStart() {
             if (!fs.existsSync(logoPublicPath)) {
-                throw new Error('public/Image/logo.png wajib tersedia sebelum build.');
+                throw new Error('public/tn.svg wajib tersedia sebelum build.');
             }
         },
         generateBundle(_, bundle) {
@@ -31,14 +31,14 @@ function protectLogoAssetPlugin() {
                     .map((value) => String(value).replace(/\\/g, '/'));
 
                 const touchesProtectedLogo = traceValues.some((value) =>
-                    value.endsWith('/public/Image/logo.png') ||
-                    value.endsWith('public/Image/logo.png') ||
-                    value.endsWith('/Image/logo.png') ||
-                    value.endsWith('Image/logo.png')
+                    value.endsWith('/public/tn.svg') ||
+                    value.endsWith('public/tn.svg') ||
+                    value.endsWith('/tn.svg') ||
+                    value.endsWith('tn.svg')
                 );
 
                 if (touchesProtectedLogo) {
-                    throw new Error('Deteksi pemrosesan ulang public/Image/logo.png. Gunakan path statis /Image/logo.png.');
+                    throw new Error('Deteksi pemrosesan ulang public/tn.svg. Gunakan path statis /tn.svg.');
                 }
             }
         },
@@ -69,6 +69,7 @@ export default defineConfig({
         },
     },
     test: {
+        include: ['{tests,resources}/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
         environment: 'jsdom',
         globals: true,
     },

@@ -41,6 +41,8 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
         'guzzle' => [
             'verify' => env('CURL_CA_BUNDLE', true),
+            'connect_timeout' => 5,
+            'timeout' => 12,
         ],
     ],
 

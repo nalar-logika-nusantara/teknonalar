@@ -57,10 +57,10 @@ class ActivityLogService
         self::logGeneric($action, Article::class, $article->id, $oldValues, $newValues, "Article {$action}");
     }
 
-    public static function logAdminLogin(User $user, string $description): void
+    public static function logFailedLogin(User $user): void
     {
         ActivityLog::create([
-            'action' => 'admin_login',
+            'action' => 'login_failed',
             'model_type' => User::class,
             'model_id' => $user->id,
             'user_id' => $user->id,
@@ -68,7 +68,7 @@ class ActivityLogService
             'new_values' => null,
             'ip_address' => request()->ip(),
             'user_agent' => request()->header('User-Agent'),
-            'description' => $description,
+            'description' => 'Percobaan masuk gagal',
         ]);
     }
 
@@ -93,7 +93,7 @@ class ActivityLogService
         ]);
     }
 
-    public static function logUserStatusChanged(User $targetUser, string $status): void
+    public static function logUserStatusChanged(User $targetUser): void
     {
         self::logGeneric(
             'status_change', 
@@ -101,7 +101,7 @@ class ActivityLogService
             $targetUser->id, 
             ['is_active' => !$targetUser->is_active], 
             ['is_active' => $targetUser->is_active],
-            "User {$targetUser->name} was {$status} by admin"
+            $targetUser->name.($targetUser->is_active ? ' diaktifkan' : ' dinonaktifkan')
         );
     }
 
@@ -111,7 +111,7 @@ class ActivityLogService
             'delete', 
             User::class, 
             $targetUser->id, 
-            $targetUser->toArray(), 
+            $targetUser->only(['id', 'name', 'role']), 
             null,
             "User {$targetUser->name} was deleted by admin"
         );

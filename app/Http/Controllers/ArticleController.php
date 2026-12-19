@@ -8,7 +8,9 @@ use App\Models\Notification;
 use App\Services\ActivityLogService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Cache;
+use App\Services\ArticleFeed;
+use App\Services\ArticleImage;
+use App\Services\PageSeo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -16,16 +18,23 @@ class ArticleController extends Controller
 {
     public function index(Request $request)
     {
-        $page = max((int) $request->query('page', 1), 1);
-        $cacheKey = "articles.index.page.{$page}";
-        $articles = Cache::remember($cacheKey, 120, function () {
-            return Article::with('user:id,name')
-                ->where('status', 'published')
-                ->latest()
-                ->paginate(10);
-        });
+        $params = $request->validate([
+            'page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'sort' => ['nullable', Rule::in(['latest', 'views'])],
+            'q' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', Rule::in(Article::CATEGORIES)],
+        ]);
+        $articles = ArticleFeed::page($params['page'] ?? 1, $params['category'] ?? '', $params['q'] ?? '', $params['sort'] ?? 'latest');
 
-        return response()->json($articles);
+        return response()->json($articles->appends($request->only('category', 'q', 'sort')));
+    }
+
+    public function saved(Request $request)
+    {
+        $request->validate(['ids' => ['required', 'string', 'regex:/^\d{1,18}(,\d{1,18}){0,99}$/D']]);
+
+        return response()->json(ArticleFeed::saved(explode(',', $request->query('ids'))))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function myArticles()
@@ -39,8 +48,10 @@ class ArticleController extends Controller
 
     public function show(Article $article)
     {
-        // Check visibility: Owner OR Admin OR Published
         $user = auth('api')->user();
+        if (!$user?->is_active) {
+            $user = null;
+        }
         $isAdmin = $user && (bool) ($user->is_admin ?? false);
         $isOwner = $user && $article->user_id === $user->id;
 
@@ -48,78 +59,32 @@ class ArticleController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        // Increment view counters
-        $article->increment('views_count');
-        $article->increment('weekly_views_count');
+        if ($article->status === 'published') {
+            // Count the read in one query without touching the editorial update timestamp.
+            DB::table('articles')->where('id', $article->id)->incrementEach([
+                'views_count' => 1, 'weekly_views_count' => 1,
+            ]);
+            $article->views_count++;
+            $article->weekly_views_count++;
+        }
+        if (!$isOwner && !$isAdmin) {
+            $article->makeHidden(['feedback', 'rejection_reason']);
+        }
 
         $article->load('user:id,name');
-
-        return response()->json($article);
+        if ($article->status === 'published') {
+            $article->setAttribute('seo', PageSeo::article($article));
+        }
+        return response()->json($article)->header('Cache-Control', 'private, no-store');
     }
 
-    public function popular()
+    public function popular(Request $request)
     {
-        // Get top 10 articles by weekly views
-        // Exclude articles that have been popular in previous weeks
-        // Cache for 10 minutes to handle high traffic
-        $articles = Cache::remember('articles.popular', 600, function () {
-            return Article::with('user:id,name')
-                ->where('status', 'published')
-                ->where('is_historically_popular', false) // Only show new popular articles
-                ->orderByDesc('weekly_views_count')
-                ->take(10)
-                ->get();
-        });
+        $params = $request->validate([
+            'category' => ['nullable', Rule::in(Article::CATEGORIES)],
+        ]);
 
-        return response()->json($articles);
-    }
-
-    protected function handleImageUpload($file)
-    {
-        $extension = strtolower($file->getClientOriginalExtension());
-        $fileName = time() . '_' . uniqid() . '.' . $extension;
-        $directory = storage_path('app/public/article_images');
-
-        if (!file_exists($directory)) {
-            mkdir($directory, 0755, true);
-        }
-
-        $filePath = $directory . '/' . $fileName;
-
-        // Validasi tipe MIME yang tepat
-        $mime = mime_content_type($file->getRealPath());
-        $allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        
-        if (!in_array($mime, $allowedMimes)) {
-            throw new \Exception('Tipe file tidak didukung.');
-        }
-
-        // Kompresi otomatis untuk file besar (> 2MB)
-        if ($file->getSize() > 2 * 1024 * 1024) {
-            $image = null;
-            if ($mime == 'image/jpeg') {
-                $image = imagecreatefromjpeg($file->getRealPath());
-                imagejpeg($image, $filePath, 75); // 75% quality
-            } elseif ($mime == 'image/png') {
-                $image = imagecreatefrompng($file->getRealPath());
-                // Konversi PNG ke JPEG untuk kompresi (opsional) atau pertahankan PNG
-                imagepng($image, $filePath, 8); // 0-9 compression level
-            } elseif ($mime == 'image/webp') {
-                $image = imagecreatefromwebp($file->getRealPath());
-                imagewebp($image, $filePath, 75);
-            } elseif ($mime == 'image/gif') {
-                copy($file->getRealPath(), $filePath); // GIF tidak dikompresi dengan GD agar animasi tidak rusak
-            }
-
-            if ($image) {
-                imagedestroy($image);
-            }
-        } else {
-            // Simpan langsung jika < 2MB
-            copy($file->getRealPath(), $filePath);
-        }
-
-        return '/storage/article_images/' . $fileName;
+        return response()->json(ArticleFeed::popular($params['category'] ?? ''));
     }
 
     public function store(Request $request)
@@ -127,23 +92,19 @@ class ArticleController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'min:50'],
-            'category' => ['required', 'string', Rule::in(['Cyber Security', 'Pemrograman', 'Teknologi', 'Sistem Digital'])],
-            'image_url' => ['nullable', 'url', 'required_without:image_file'],
-            'image_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120', 'required_without:image_url'],
+            'category' => ['required', 'string', Rule::in(Article::CATEGORIES)],
+            'image_url' => ['nullable', 'required_without:image_file', 'string', 'max:255', ArticleImage::validateUrl(...)],
+            'image_file' => ['nullable', ...ArticleImage::RULES, 'required_without:image_url'],
         ]);
+
+        $uploaded = $request->hasFile('image_file') ? ArticleImage::store($request->file('image_file')) : null;
+        unset($validated['image_file']);
+        if ($uploaded) {
+            $validated['image_url'] = $uploaded;
+        }
 
         DB::beginTransaction();
         try {
-            // Handle Image Upload if present
-            if ($request->hasFile('image_file')) {
-                try {
-                    $validated['image_url'] = $this->handleImageUpload($request->file('image_file'));
-                } catch (\Exception $e) {
-                    return response()->json(['message' => 'Gagal memproses gambar: ' . $e->getMessage()], 422);
-                }
-                unset($validated['image_file']);
-            }
-
             $user = auth('api')->user();
             $isAdmin = $user && (bool) ($user->is_admin ?? false);
             
@@ -162,11 +123,11 @@ class ArticleController extends Controller
                 'image_url' => $validated['image_url'],
                 'user_id' => auth('api')->id(),
                 'status' => $status,
-                'is_admin_post' => $isAdmin, // Set flag automatically
+                'is_admin_post' => $isAdmin && $status !== 'pending',
             ]);
 
             // Notify admins
-            $admins = User::where('is_admin', true)->get();
+            $admins = User::whereIn('role', ['owner', 'admin', 'editor'])->where('is_active', true)->get(['id']);
             foreach ($admins as $admin) {
                 $msg = $isAdmin 
                     ? 'Artikel baru "' . $article->title . '" telah diterbitkan oleh Admin.'
@@ -175,6 +136,7 @@ class ArticleController extends Controller
                 Notification::create([
                     'user_id' => $admin->id,
                     'type' => 'new_article_submission',
+                    'data' => ['article_id' => $article->id, 'status' => $status],
                     'message' => $msg,
                 ]);
             }
@@ -185,11 +147,14 @@ class ArticleController extends Controller
             DB::commit();
 
             return response()->json([
-                'message' => 'Artikel berhasil dibuat dan menunggu verifikasi admin',
+                'message' => $status === 'published' ? 'Artikel berhasil diterbitkan.' : 'Artikel berhasil disimpan.',
                 'article' => $article
             ], 201);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            if ($uploaded) {
+                ArticleImage::discard($uploaded);
+            }
             Log::error('Failed to create article: ' . $e->getMessage());
             
             return response()->json([
@@ -212,10 +177,10 @@ class ArticleController extends Controller
 
         $rules = [
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'content' => ['sometimes', 'required', 'string'],
-            'category' => ['sometimes', 'required', 'string', Rule::in(['Cyber Security', 'Pemrograman', 'Teknologi', 'Sistem Digital'])],
-            'image_url' => ['nullable', 'url'],
-            'image_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120'],
+            'content' => ['sometimes', 'required', 'string', 'min:50'],
+            'category' => ['sometimes', 'required', 'string', Rule::in(Article::CATEGORIES)],
+            'image_url' => ['sometimes', 'required', 'string', 'max:255', ArticleImage::validateUrl(...)],
+            'image_file' => ['nullable', ...ArticleImage::RULES],
         ];
 
         if ($isAdmin) {
@@ -226,25 +191,24 @@ class ArticleController extends Controller
 
         $validated = $request->validate($rules);
 
+        $uploaded = $request->hasFile('image_file') ? ArticleImage::store($request->file('image_file')) : null;
+        unset($validated['image_file']);
+        if ($uploaded) {
+            $validated['image_url'] = $uploaded;
+        }
+
         DB::beginTransaction();
         try {
             // Store old values for logging
             $oldValues = $article->only(['title', 'content', 'category', 'image_url', 'status']);
             $oldStatus = $article->status;
 
-            // Handle Image Upload if present
-            if ($request->hasFile('image_file')) {
-                try {
-                    $validated['image_url'] = $this->handleImageUpload($request->file('image_file'));
-                } catch (\Exception $e) {
-                    return response()->json(['message' => 'Gagal memproses gambar: ' . $e->getMessage()], 422);
-                }
-                unset($validated['image_file']);
-            }
-
             // If user updates (not admin), reset status to pending
             if (!$isAdmin) {
                 $validated['status'] = 'pending';
+                $validated['is_admin_post'] = false;
+                $validated['rejection_reason'] = null;
+                $validated['feedback'] = null;
             }
 
             $article->update($validated);
@@ -280,8 +244,11 @@ class ArticleController extends Controller
                 'message' => 'Artikel berhasil diperbarui',
                 'article' => $article
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            if ($uploaded) {
+                ArticleImage::discard($uploaded);
+            }
             Log::error('Failed to update article: ' . $e->getMessage());
             
             return response()->json([
@@ -307,13 +274,12 @@ class ArticleController extends Controller
             // Log the deletion BEFORE deleting (so we still have the data)
             ActivityLogService::logArticleDeleted($article);
 
-            // Permanently delete the article
-            $article->forceDelete();
+            $article->delete();
 
             DB::commit();
 
             return response()->json([
-                'message' => 'Artikel berhasil dihapus secara permanen',
+                'message' => 'Artikel berhasil dihapus.',
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -325,17 +291,35 @@ class ArticleController extends Controller
         }
     }
 
+    public function restore(int $id)
+    {
+        $article = Article::onlyTrashed()->findOrFail($id);
+        $user = auth('api')->user();
+        abort_unless($user->is_admin || $article->user_id === $user->id, 403);
+
+        DB::transaction(function () use ($article, $user) {
+            if (!$user->is_admin) {
+                $article->status = 'pending';
+                $article->is_admin_post = false;
+            }
+            $article->restore();
+            ActivityLogService::logArticleRestored($article);
+        });
+
+        return response()->json(['article' => $article]);
+    }
+
     public function logs(Article $article)
     {
         $user = auth('api')->user();
-        $isAdmin = $user && (bool) ($user->is_admin ?? false);
+        $isAdmin = $user->is_admin || ($user->canReview() && !$article->is_admin_post && $article->status !== 'draft');
         $isOwner = $article->user_id === auth('api')->id();
 
         if (!$isOwner && !$isAdmin) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $logs = $article->activityLogs()->with('user:id,name')->latest()->get();
+        $logs = $article->activityLogs()->with('user:id,name')->latest()->limit(50)->get(['id', 'action', 'created_at', 'user_id']);
 
         return response()->json($logs);
     }

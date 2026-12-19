@@ -21,6 +21,11 @@ class ActivityLog extends Model
         'description',
     ];
 
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
     protected $casts = [
         'old_values' => 'array',
         'new_values' => 'array',

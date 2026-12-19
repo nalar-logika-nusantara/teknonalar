@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ArticleImage;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -9,6 +10,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Article extends Model
 {
     use HasFactory, SoftDeletes;
+
+    public const CATEGORIES = ['Teknologi', 'Pemrograman', 'Cyber Security', 'Sistem Digital'];
+
+    protected $appends = ['preview_url'];
+
+    public function getPreviewUrlAttribute(): ?string
+    {
+        return ArticleImage::preview($this->image_url);
+    }
 
     protected $fillable = [
         'title',

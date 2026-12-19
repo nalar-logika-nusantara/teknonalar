@@ -1,0 +1,170 @@
+{
+  "input": "C:\\Users\\Yazid\\Downloads\\Test Plan Template.docx",
+  "fonts_by_char_count": {
+    "Arial": 9585
+  },
+  "direct_run_formatting_runs": 360,
+  "direct_paragraph_formatting_paragraphs": 415,
+  "heading_like_paragraphs_not_heading_style": [
+    {
+      "para_index": 29,
+      "text": "Riwayat Revisi",
+      "style": "normal"
+    },
+    {
+      "para_index": 38,
+      "text": "Fitur dalam Cakupan (In-Scope)",
+      "style": "normal"
+    },
+    {
+      "para_index": 44,
+      "text": "Di Luar Cakupan (Out-of-Scope)",
+      "style": "normal"
+    },
+    {
+      "para_index": 92,
+      "text": "Bidang",
+      "style": "normal"
+    },
+    {
+      "para_index": 93,
+      "text": "Detail",
+      "style": "normal"
+    },
+    {
+      "para_index": 114,
+      "text": "Dokumen Referensi",
+      "style": "normal"
+    },
+    {
+      "para_index": 120,
+      "text": "Versi",
+      "style": "normal"
+    },
+    {
+      "para_index": 121,
+      "text": "Tanggal Revisi",
+      "style": "normal"
+    },
+    {
+      "para_index": 122,
+      "text": "Diperbarui Oleh",
+      "style": "normal"
+    },
+    {
+      "para_index": 123,
+      "text": "Deskripsi Perubahan",
+      "style": "normal"
+    },
+    {
+      "para_index": 132,
+      "text": "Bidang",
+      "style": "normal"
+    },
+    {
+      "para_index": 133,
+      "text": "Deskripsi",
+      "style": "normal"
+    },
+    {
+      "para_index": 147,
+      "text": "Nama Fitur",
+      "style": "normal"
+    },
+    {
+      "para_index": 148,
+      "text": "Jenis Fitur",
+      "style": "normal"
+    },
+    {
+      "para_index": 149,
+      "text": "Deskripsi Singkat",
+      "style": "normal"
+    },
+    {
+      "para_index": 183,
+      "text": "Fitur / Aspek",
+      "style": "normal"
+    },
+    {
+      "para_index": 184,
+      "text": "Alasan Pengecualian",
+      "style": "normal"
+    },
+    {
+      "para_index": 191,
+      "text": "Bidang",
+      "style": "normal"
+    },
+    {
+      "para_index": 192,
+      "text": "Detail",
+      "style": "normal"
+    },
+    {
+      "para_index": 201,
+      "text": "Jenis",
+      "style": "normal"
+    }
+  ],
+  "examples": {
+    "direct_paragraph_formatting": [
+      {
+        "para_index": 14,
+        "text": "",
+        "style": "Title"
+      },
+      {
+        "para_index": 15,
+        "text": "Dokumen Rencana Pengujian (Test Plan)",
+        "style": "Title"
+      },
+      {
+        "para_index": 16,
+        "text": "<Nama Proyek>",
+        "style": "Subtitle"
+      },
+      {
+        "para_index": 17,
+        "text": "",
+        "style": "Subtitle"
+      },
+      {
+        "para_index": 18,
+        "text": "",
+        "style": "Subtitle"
+      }
+    ],
+    "direct_run_formatting": [
+      {
+        "para_index": 29,
+        "run_text": "Riwayat Revisi",
+        "style": "normal"
+      },
+      {
+        "para_index": 31,
+        "run_text": "DAFTAR ISI",
+        "style": "Heading 1"
+      },
+      {
+        "para_index": 33,
+        "run_text": "1. Konteks Pengujian",
+        "style": "Heading 1"
+      },
+      {
+        "para_index": 35,
+        "run_text": "1.1 Item Uji",
+        "style": "Heading 2"
+      },
+      {
+        "para_index": 37,
+        "run_text": "1.2 Cakupan Pengujian",
+        "style": "Heading 2"
+      }
+    ]
+  },
+  "notes": [
+    "Direct formatting is not always wrong, but it often causes inconsistent output when templates change.",
+    "Heading-like paragraphs not using Heading styles can break TOC and accessibility."
+  ]
+}

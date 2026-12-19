@@ -4,12 +4,20 @@ namespace App\Observers;
 
 use App\Mail\NewArticleNotification;
 use App\Models\Article;
+use App\Services\ArticleFeed;
 use App\Models\Subscriber;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 
 class ArticleObserver
 {
+    public bool $afterCommit = true;
+
+    public function saved(Article $article): void
+    {
+        ArticleFeed::invalidate();
+    }
+
     /**
      * Handle the Article "created" event.
      */
@@ -27,7 +35,7 @@ class ArticleObserver
     public function updated(Article $article): void
     {
         // If status changed to published
-        if ($article->isDirty('status') && $article->status === 'published') {
+        if ($article->wasChanged('status') && $article->status === 'published') {
             $this->sendNotification($article);
         }
     }
@@ -39,7 +47,7 @@ class ArticleObserver
     {
         Log::info("Starting newsletter distribution for article: {$article->title}");
 
-        Subscriber::active()->chunk(50, function ($subscribers) use ($article) {
+        Subscriber::active()->chunkById(50, function ($subscribers) use ($article) {
             foreach ($subscribers as $subscriber) {
                 try {
                     Mail::to($subscriber->email)->queue(new NewArticleNotification($article, $subscriber));
@@ -57,7 +65,7 @@ class ArticleObserver
      */
     public function deleted(Article $article): void
     {
-        //
+        ArticleFeed::invalidate();
     }
 
     /**

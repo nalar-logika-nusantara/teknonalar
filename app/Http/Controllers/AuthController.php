@@ -5,8 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\EmailVerificationCode;
 use App\Mail\OtpMail;
+use App\Mail\PasswordResetMail;
+use Psr\Http\Client\NetworkExceptionInterface;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -14,12 +19,16 @@ use Illuminate\Validation\Rules\Password;
 use Tymon\JWTAuth\Exceptions\JWTException;
 use App\Services\ActivityLogService;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\InvalidStateException;
 use Carbon\Carbon;
 
 class AuthController extends Controller
 {
     public function register(Request $request)
     {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -40,7 +49,7 @@ class AuthController extends Controller
 
     protected function sendOtp($user)
     {
-        $code = str_pad(mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         
         EmailVerificationCode::create([
             'email' => $user->email,
@@ -69,6 +78,7 @@ class AuthController extends Controller
         }
 
         $user = User::where('email', $request->email)->first();
+        abort_unless($user->is_active, 403, 'Akun Anda dinonaktifkan.');
         $user->email_verified = true;
         $user->email_verified_at = Carbon::now();
         $user->save();
@@ -124,7 +134,7 @@ class AuthController extends Controller
             if (! $token = auth('api')->attempt($credentials)) {
                 RateLimiter::hit($throttleKey);
                 if ($user = User::where('email', $request->input('email'))->first()) {
-                     ActivityLogService::logAdminLogin($user, 'Failed login attempt');
+                     ActivityLogService::logFailedLogin($user);
                 }
                 return response()->json(['message' => 'Kredensial salah'], 401);
             }
@@ -147,92 +157,151 @@ class AuthController extends Controller
             return response()->json(['message' => 'Akun Anda dinonaktifkan. Silakan hubungi admin.'], 403);
         }
 
-        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
-            ActivityLogService::logAdminLogin($user, 'Super admin login');
-        }
-
-        $user->last_login_at = Carbon::now();
-        $user->save();
-
         return $this->respondWithToken($token, $user);
     }
 
     public function redirectToGoogle()
     {
-        try {
-            $url = Socialite::driver('google')->stateless()->redirect()->getTargetUrl();
-            return response()->json(['url' => $url]);
-        } catch (\Exception $e) {
-            return response()->json(['message' => 'Gagal menginisialisasi Google Auth'], 500);
+        if (blank(config('services.google.client_id')) || blank(config('services.google.client_secret')) || blank(config('services.google.redirect'))) {
+            return response()->json(['message' => 'Login Google belum dikonfigurasi. Silakan masuk dengan email.'], 503);
         }
+
+        $url = Socialite::driver('google')->redirect()->getTargetUrl();
+
+        return response()->json(['url' => $url])->header('Cache-Control', 'no-store');
     }
 
     public function handleGoogleCallback(Request $request)
     {
+        $request->validate([
+            'code' => ['required', 'string'],
+            'state' => ['required', 'string'],
+        ]);
+
         try {
-            \Illuminate\Support\Facades\Log::info('Google Callback hit');
-            
-            try {
-                $socialUser = Socialite::driver('google')->stateless()->user();
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error('Socialite Error', ['message' => $e->getMessage()]);
-                return response()->json(['message' => 'Gagal memvalidasi login Google. Silakan coba lagi.'], 401);
-            }
-            
-            \Illuminate\Support\Facades\Log::info('Google User Retrieved', [
-                'email' => $socialUser->getEmail(),
-                'name' => $socialUser->getName(),
-                'id' => $socialUser->getId()
+            $socialUser = Socialite::driver('google')->user();
+        } catch (InvalidStateException) {
+            return response()->json(['message' => 'Sesi login Google tidak valid atau sudah berakhir. Silakan mulai lagi.'], 419);
+        } catch (NetworkExceptionInterface $e) {
+            Log::warning('Google OAuth connection failed', [
+                'host' => $e->getRequest()->getUri()->getHost(),
             ]);
 
-            $user = User::where('email', $socialUser->getEmail())->first();
+            return response()->json(['message' => 'Server TeknoNalar gagal terhubung ke Google. Coba lagi atau masuk dengan email.'], 503);
+        } catch (RequestException $e) {
+            $status = method_exists($e, 'getResponse') ? $e->getResponse()?->getStatusCode() : null;
+            Log::warning('Google OAuth request failed', ['status' => $status]);
 
-            if (!$user) {
-                \Illuminate\Support\Facades\Log::info('Creating new user from Google', ['email' => $socialUser->getEmail()]);
-                $user = User::create([
-                    'name' => $socialUser->getName(),
-                    'email' => $socialUser->getEmail(),
-                    'google_id' => $socialUser->getId(),
-                    'profile_picture_url' => $socialUser->getAvatar(),
-                    'email_verified' => true, // Google emails are verified
-                    'password' => null, // No password for Google users
-                    'is_active' => true, // Ensure new users are active
-                ]);
-            } else {
-                \Illuminate\Support\Facades\Log::info('Updating existing user with Google data', ['id' => $user->id]);
-                if (!$user->google_id) {
-                    $user->google_id = $socialUser->getId();
-                    $user->email_verified = true; // Trust Google
-                }
-                $user->profile_picture_url = $socialUser->getAvatar();
-                $user->save();
-            }
-
-            if (!$user->is_active) {
-                \Illuminate\Support\Facades\Log::warning('Login attempt by inactive user', ['email' => $user->email]);
-                return response()->json(['message' => 'Akun Anda dinonaktifkan. Silakan hubungi admin.'], 403);
-            }
-
-            $token = auth('api')->login($user);
-            
-            $user->last_login_at = Carbon::now();
-            $user->save();
-            
-            // Log successful login for admins
-            if ($user->is_admin) {
-                ActivityLogService::logAdminLogin($user, 'Google Login');
-            }
-
-            \Illuminate\Support\Facades\Log::info('Google Login Successful', ['user_id' => $user->id]);
-
-            return $this->respondWithToken($token, $user);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Google Auth Failed', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            return response()->json(['message' => 'Gagal login dengan Google'], 500);
+            return response()->json(['message' => 'Google gagal memverifikasi login. Silakan mulai lagi.'], 502);
         }
+
+        $email = Str::lower((string) $socialUser->getEmail());
+        $googleId = $socialUser->getId();
+        if (!$email || !$googleId || ($socialUser->getRaw()['email_verified'] ?? false) !== true) {
+            return response()->json(['message' => 'Akun Google harus memiliki email yang sudah terverifikasi.'], 403);
+        }
+
+        $user = User::firstOrNew(['email' => $email], [
+            'name' => $socialUser->getName() ?: $email,
+            'is_active' => true,
+        ]);
+
+        if (!$user->is_active) {
+            return response()->json(['message' => 'Akun Anda dinonaktifkan. Silakan hubungi admin.'], 403);
+        }
+
+        if ($user->google_id && $user->google_id !== $googleId) {
+            return response()->json(['message' => 'Email ini sudah terhubung ke akun Google lain.'], 403);
+        }
+
+        if ($user->exists && !$user->email_verified) {
+            // Credentials set before proof of email ownership cannot survive account linking.
+            $user->password = null;
+            EmailVerificationCode::where('email', $email)->delete();
+        }
+
+        $user->forceFill([
+            'google_id' => $googleId,
+            'profile_picture_url' => $socialUser->getAvatar(),
+            'email_verified' => true,
+            'email_verified_at' => $user->email_verified_at ?? now(),
+        ])->save();
+
+        $token = auth('api')->login($user);
+
+        return $this->respondWithToken($token, $user)->header('Cache-Control', 'no-store');
+    }
+
+    public function forgotPassword(Request $request)
+    {
+        $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $throttleKey = 'forgot-password:' . Str::lower($request->email) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return response()->json(['message' => 'Terlalu banyak permintaan reset. Coba lagi dalam ' . $seconds . ' detik.'], 429);
+        }
+        RateLimiter::hit($throttleKey, 3600);
+
+        $user = User::where('email', $request->email)->first();
+        $payload = [
+            'message' => 'Jika email terdaftar, kode reset password telah dikirim.',
+        ];
+
+        if ($user && !empty($user->password)) {
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $user->email],
+                [
+                    'token' => Hash::make($code),
+                    'created_at' => Carbon::now(),
+                ]
+            );
+
+            try {
+                Mail::to($user->email)->send(new PasswordResetMail($code));
+            } catch (\Exception $e) {
+                Log::error('Failed to send password reset mail: ' . $e->getMessage());
+            }
+
+            Log::info('Password reset code generated', ['email' => $user->email]);
+
+        }
+
+        return response()->json($payload);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+            'code' => ['required', 'string', 'size:6'],
+            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+        ]);
+
+        $record = DB::table('password_reset_tokens')->where('email', $validated['email'])->first();
+        if (
+            !$record
+            || Carbon::parse($record->created_at)->addMinutes(15)->isPast()
+            || !Hash::check($validated['code'], $record->token)
+        ) {
+            return response()->json(['message' => 'Kode reset salah atau kedaluwarsa.'], 400);
+        }
+
+        $user = User::where('email', $validated['email'])->first();
+        if (!$user) {
+            return response()->json(['message' => 'Kode reset salah atau kedaluwarsa.'], 400);
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+
+        DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
+
+        return response()->json(['message' => 'Password berhasil diubah. Silakan login dengan password baru.']);
     }
 
     public function logout()
@@ -244,12 +313,16 @@ class AuthController extends Controller
 
     protected function respondWithToken($token, $user)
     {
+        $user->last_login_at = now();
+        $user->save();
+        ActivityLogService::logGeneric('login', User::class, $user->id, null, null, 'Masuk ke TeknoNalar');
+
         return response()->json([
             'access_token' => $token,
             'token_type' => 'bearer',
             'expires_in' => auth('api')->factory()->getTTL() * 60,
             'user' => $user,
-            'is_super_admin' => method_exists($user, 'isSuperAdmin') ? $user->isSuperAdmin() : false,
+            'is_super_admin' => $user->isSuperAdmin(),
         ]);
     }
 }
